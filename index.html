@@ -158,8 +158,8 @@ const SB_URL = 'https://inugsmnlodvfsbkpxuyb.supabase.co', SB_KEY = 'sb_publisha
 let sb = null; try { sb = supabase.createClient(SB_URL, SB_KEY); } catch (x) { sb = null; }
 let U; let MC = null, MD = null, mOpen = null, mManage = false, mMsg = '', busy = false;
 if (sb) {
-  sb.auth.getSession().then(r => { U = (r.data.session && r.data.session.user) || null; if (tab === 'chama') render(); }).catch(() => { U = null; if (tab === 'chama') render(); });
-  sb.auth.onAuthStateChange((ev, s) => { const u = (s && s.user) || null; if ((u && u.id) !== (U && U.id)) { U = u; MC = null; MD = null; mOpen = null; if (tab === 'chama') render(); } });
+  sb.auth.getSession().then(r => { U = (r.data.session && r.data.session.user) || null; if (tab === 'chama' || tab === 'hus') render(); }).catch(() => { U = null; if (tab === 'chama' || tab === 'hus') render(); });
+  sb.auth.onAuthStateChange((ev, s) => { const u = (s && s.user) || null; if ((u && u.id) !== (U && U.id)) { U = u; MC = null; MD = null; mOpen = null; BP = null; if (tab === 'chama' || tab === 'hus') render(); } });
 } else U = null;
 const myName = () => { try { return localStorage.getItem('bh_myname') || ''; } catch (x) { return ''; } };
 const saveName = n => { try { localStorage.setItem('bh_myname', n); } catch (x) { /* storage blocked */ } };
@@ -331,7 +331,7 @@ const IDEAS = [
   ['📸', 'Event photography', 'KSh 0', 'Cover birthdays, graduations and campus events with your phone. Sell edited photos.', 'Share a free preview with a watermark, then send the full set after payment.']
 ];
 let hv = ld('bh_hcalc', { cost: '', price: '', units: '', other: '' });
-function husView() {
+function ideasView() {
   const cost = num(hv.cost), price = num(hv.price), units = num(hv.units), other = num(hv.other), unit = price - cost, profit = unit * units - other, margin = price ? unit / price * 100 : 0, be = unit > 0 ? Math.ceil(other / unit) : 0;
   return tip('hus') + `<div class="card"><h2>🧮 Profit calculator</h2><small>Check a business idea before you spend a shilling.</small>
     <div class="row" style="margin-top:10px"><input id="hc" type="number" inputmode="decimal" placeholder="Cost per item" value="${e(hv.cost)}" oninput="hCalc()"><input id="hp" type="number" inputmode="decimal" placeholder="Selling price" value="${e(hv.price)}" oninput="hCalc()"></div>
@@ -385,10 +385,90 @@ function lPick(k) {
 }
 
 // ---------- Shell ----------
-const TABS = [['bud', '💸', 'Budget'], ['chama', '👯', 'Chama'], ['hus', '🚀', 'Hustles'], ['learn', '🎓', 'Learn']];
+// ---------- campus board: gigs + notices ----------
+const KINDS = {gig: ['💼', 'Gig'], lost: ['🔎', 'Lost'], found: ['🎒', 'Found'], room: ['🏠', 'Room'], sale: ['🏷️', 'For sale'], study: ['📖', 'Study group'], other: ['📌', 'Other']};
+let BP = null, bpErr = '', hsub = ld('bh_sub', 'gigs'), bq = '', bform = false, bkind = 'all';
+let bLoading = false;
+async function loadBoard() {
+  if (!sb) { BP = []; return; }
+  if (bLoading) return; bLoading = true;
+  const r = await sb.from('hub_posts').select('id,kind,title,details,price,campus,poster_name,status,created_at,owner_id').order('created_at', {ascending: false}).limit(120);
+  if (r.error) { BP = []; bpErr = /relation|does not exist|schema cache|could not find/i.test(r.error.message) ? 'off' : r.error.message; }
+  else { BP = r.data || []; bpErr = ''; }
+  bLoading = false; render();
+}
+const ago = iso => { const m = Math.max(1, Math.round((Date.now() - new Date(iso)) / 6e4)); return m < 60 ? m + ' min ago' : m < 1440 ? Math.round(m / 60) + ' h ago' : Math.round(m / 1440) + ' d ago'; };
+function setSub(x) { hsub = x; bkind = 'all'; bform = false; sv('bh_sub', x); render(); }
+function campusView() {
+  const chips = [['gigs', '💼 Gigs'], ['notices', '📌 Notices'], ['ideas', '🚀 Ideas']];
+  const bar = `<div class="chips">${chips.map(c => `<button class="chip ${hsub === c[0] ? 'on' : ''}" onclick="setSub('${c[0]}')">${c[1]}</button>`).join('')}</div>`;
+  if (hsub === 'ideas') return bar + ideasView();
+  return bar + boardView();
+}
+function boardSign() {
+  return `<div class="card"><h3>Sign in to post or contact</h3><p class="mut" style="margin-top:0;font-size:14px">Use your Brinvoq account.</p>
+    <input id="hl" autocomplete="username" placeholder="Email or phone (0712 345 678)"><input id="hp" type="password" autocomplete="current-password" placeholder="Password">
+    <button class="btn" onclick="hubSignIn()">Sign in</button><a class="btn o" href="https://brinvoq.brinvoq.workers.dev/" style="text-align:center;text-decoration:none">Create a free account</a></div>`;
+}
+function boardView() {
+  const gigs = hsub === 'gigs';
+  if (BP === null) { loadBoard(); return '<div class="card"><p class="mut">Loading the board…</p></div>'; }
+  if (bpErr === 'off') return '<div class="card"><p class="mut">The campus board is not switched on yet (the hub_v14.sql database file has not been run).</p></div>';
+  if (bpErr) return `<div class="card"><p class="bad">${e(bpErr)}</p></div>`;
+  const q = bq.trim().toLowerCase();
+  const list = BP.filter(p => (gigs ? p.kind === 'gig' : p.kind !== 'gig') && (bkind === 'all' || p.kind === bkind) && (!q || (p.title + ' ' + p.details + ' ' + p.campus).toLowerCase().includes(q)));
+  let h = `<div class="bub"><img src="brin.webp" alt=""><div><b>Brin says</b><br>${gigs ? 'Post a small job or pick one up. Agree the price on WhatsApp before you start, and never pay upfront to someone you do not know.' : 'Lost something? Need a room? Post it here and the campus will see it.'}</div></div>`;
+  h += `<button class="btn" onclick="bform=!bform;render()">${bform ? 'Close' : gigs ? '＋ Post a gig' : '＋ Post a notice'}</button>`;
+  if (bform) h += U ? postForm(gigs) : boardSign();
+  if (!gigs) h += `<div class="chips"><button class="chip ${bkind === 'all' ? 'on' : ''}" onclick="bkind='all';render()">All</button>${Object.entries(KINDS).filter(k => k[0] !== 'gig').map(k => `<button class="chip ${bkind === k[0] ? 'on' : ''}" onclick="bkind='${k[0]}';render()">${k[1][0]} ${k[1][1]}</button>`).join('')}</div>`;
+  h += `<input id="bs" placeholder="Search" value="${e(bq)}" oninput="bq=this.value;bsearch()" aria-label="Search">`;
+  h += `<div id="blist">${postList(list, gigs)}</div>`;
+  return h + '<small>No ads for doing graded work, exams or online classes. Brinvoq does not handle payment. You agree it between you.</small>';
+}
+function bsearch() { const gigs = hsub === 'gigs', q = bq.trim().toLowerCase(); $('blist').innerHTML = postList(BP.filter(p => (gigs ? p.kind === 'gig' : p.kind !== 'gig') && (bkind === 'all' || p.kind === bkind) && (!q || (p.title + ' ' + p.details + ' ' + p.campus).toLowerCase().includes(q))), gigs); }
+function postList(list, gigs) {
+  if (!list.length) return `<div class="card"><p class="mut" style="margin:0">${gigs ? 'No gigs here yet. Post the first one, such as CV typing, a poster or tutoring.' : 'Nothing here yet. Be the first to post.'}</p></div>`;
+  return list.map(p => {
+    const mine = U && p.owner_id === U.id, k = KINDS[p.kind] || KINDS.other;
+    const price = p.price == null ? '' : (gigs ? 'Offer ' : '') + KES(p.price);
+    return `<div class="card" ${p.status === 'closed' ? 'style="opacity:.6"' : ''}><div class="li" style="border:0;padding:0"><div class="m"><h3 style="margin:0">${k[0]} ${e(p.title)}</h3><small>${e(p.poster_name)}${p.campus ? ' · ' + e(p.campus) : ''} · ${ago(p.created_at)}</small></div>${price ? `<b>${e(price)}</b>` : ''}</div>
+      ${p.details ? `<p style="margin:8px 0">${e(p.details)}</p>` : ''}${p.status === 'closed' ? '<span class="tag">Closed</span>' : ''}
+      <div class="row" style="margin-top:8px">${p.status === 'open' && !mine ? `<button class="btn s" onclick="bContact('${p.id}')">${gigs ? 'I can do it' : 'Message on WhatsApp'}</button>` : ''}${mine ? `<button class="btn s o" onclick="bStatus('${p.id}','${p.status === 'open' ? 'closed' : 'open'}')">${p.status === 'open' ? (gigs ? 'Mark taken' : 'Mark done') : 'Reopen'}</button><button class="btn s o" onclick="bDelete('${p.id}')">Delete</button>` : `<button class="btn s o" onclick="bReport('${p.id}')">Report</button>`}</div></div>`;
+  }).join('');
+}
+function postForm(gigs) {
+  const kinds = gigs ? '' : `<select id="pk" aria-label="Type">${Object.entries(KINDS).filter(k => k[0] !== 'gig').map(k => `<option value="${k[0]}">${k[1][0]} ${k[1][1]}</option>`).join('')}</select>`;
+  return `<div class="card"><h3>${gigs ? 'Post a gig' : 'Post a notice'}</h3>${kinds}
+    <input id="pt" maxlength="80" placeholder="${gigs ? 'e.g. Need a CV typed, 2 pages' : 'e.g. Lost black umbrella near Library'}" aria-label="Title">
+    <input id="pd" maxlength="500" placeholder="Details (when, where, what you need)" aria-label="Details">
+    <div class="row"><input id="pp" type="number" inputmode="numeric" placeholder="${gigs ? 'Offer KSh (optional)' : 'Price KSh (optional)'}" aria-label="Price"><input id="pc" maxlength="40" placeholder="Campus" value="${e(ld('bh_campus', ''))}" aria-label="Campus"></div>
+    <input id="pw" inputmode="tel" placeholder="Your WhatsApp number (0712 345 678)" value="${e(ld('bh_wa', ''))}" aria-label="WhatsApp number"><input id="pn" maxlength="30" placeholder="Your name" value="${e(myName())}" aria-label="Your name">
+    <small>Your number is not shown on the list. A signed-in student only gets it when she taps contact.</small>
+    <button class="btn" id="pb" onclick="bPost(${gigs})">Post</button></div>`;
+}
+async function bPost(gigs) {
+  if (busy) return; const t = $('pt').value.trim(), kind = gigs ? 'gig' : $('pk').value, pr = $('pp').value.trim();
+  if (t.length < 3) return toast('Add a short title.');
+  const nm = $('pn').value.trim(); saveName(nm); sv('bh_campus', $('pc').value.trim()); sv('bh_wa', $('pw').value.trim());
+  busy = true; $('pb').disabled = true;
+  const r = await sb.rpc('hub_post', {p_kind: kind, p_title: t, p_details: $('pd').value.trim(), p_price: pr ? Math.round(parseFloat(pr)) : null, p_campus: $('pc').value.trim(), p_phone: $('pw').value, p_name: nm});
+  busy = false; if (r.error) { toast(r.error.message); const b = $('pb'); if (b) b.disabled = false; return; }
+  bform = false; toast('Posted ✓'); addXp(5); await loadBoard();
+}
+async function bContact(id) {
+  const p = BP.find(x => x.id === id); if (!p) return;
+  if (!U) { bform = false; toast('Sign in first to contact.'); window.scrollTo(0, 0); return go('chama'); }
+  const r = await sb.rpc('hub_contact', {p_id: id}); if (r.error) return toast(r.error.message);
+  const msg = p.kind === 'gig' ? `Hi ${p.poster_name}, I saw your gig "${p.title}" on Brinvoq Hub. I can do it. What is the deadline, and how will we agree on payment?` : `Hi ${p.poster_name}, I saw your notice "${p.title}" on Brinvoq Hub.`;
+  window.open('https://wa.me/' + r.data + '?text=' + encodeURIComponent(msg), '_blank', 'noopener');
+}
+async function bStatus(id, st) { const r = await sb.rpc('hub_set_status', {p_id: id, p_status: st}); if (r.error) return toast(r.error.message); await loadBoard(); }
+async function bDelete(id) { if (!confirm('Delete this post?')) return; const r = await sb.rpc('hub_delete', {p_id: id}); if (r.error) return toast(r.error.message); await loadBoard(); }
+async function bReport(id) { if (!U) return toast('Sign in to report a post.'); if (!confirm('Report this post as misuse?')) return; const r = await sb.rpc('hub_report', {p_id: id}); toast(r.error ? r.error.message : 'Thanks. We will review it.'); }
+const TABS = [['bud', '💸', 'Budget'], ['chama', '👯', 'Chama'], ['hus', '💼', 'Campus'], ['learn', '🎓', 'Learn']];
 function go(t) { tab = t; sv('bh_tab', t); cOpen = null; mOpen = null; MD = null; L = null; render(); window.scrollTo(0, 0); }
 function render() {
-  const v = { bud: budView, chama: chamaView, hus: husView, learn: learnView }[tab] || budView;
+  const v = { bud: budView, chama: chamaView, hus: campusView, learn: learnView }[tab] || budView;
   $('app').innerHTML = v() + `<div class="foot">Budget and hustles stay on this phone. Chamas are saved to your Brinvoq account, visible only to its members. <a href="https://brinvoq.brinvoq.workers.dev/">Brinvoq for sellers</a><a href="https://brinvoq.brinvoq.workers.dev/market.html">Marketplace</a><br><a href="#" onclick="shareHub();return false">📣 Share Brinvoq Hub with a friend</a></div>`;
   $('nav').innerHTML = TABS.map(t => `<button class="${tab === t[0] ? 'on' : ''}" onclick="go('${t[0]}')"><span>${t[1]}</span>${t[2]}</button>`).join('');
 }
