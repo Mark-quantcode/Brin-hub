@@ -70,11 +70,29 @@ nav button.on{color:var(--pri);font-weight:700}
 .foot{text-align:center;font-size:13px;color:var(--mut);padding:8px}.foot a{color:var(--pri);margin:0 6px}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 [hidden]{display:none!important}
+
+.intro{position:fixed;inset:0;z-index:100;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:28px 24px;color:#fff;background:linear-gradient(160deg,#083b37,#0f766e 65%,#134e4a);overflow:hidden}
+.intro.out{opacity:0;visibility:hidden;transition:opacity .45s,visibility .45s}
+.intro .orb{position:absolute;border-radius:50%;filter:blur(2px);opacity:.5;animation:orb 9s ease-in-out infinite alternate}
+.intro .o1{width:260px;height:260px;left:-80px;top:-60px;background:#fbbf24}.intro .o2{width:340px;height:340px;right:-120px;bottom:-100px;background:#2dd4bf;animation-delay:-4s}
+@keyframes orb{to{transform:translate(30px,40px) scale(1.12)}}
+.intro .face{position:relative;width:150px;height:150px;border-radius:50%;border:4px solid #fff;object-fit:cover;object-position:50% 30%;box-shadow:0 14px 40px rgba(0,0,0,.35);animation:pop .7s cubic-bezier(.2,1.4,.4,1) both,bob 3.2s ease-in-out .8s infinite}
+@keyframes pop{from{transform:scale(.3);opacity:0}}@keyframes bob{50%{transform:translateY(-8px) rotate(-2deg)}}
+.intro h1{position:relative;margin:22px 0 6px;font-size:30px;line-height:1.15;max-width:15ch;animation:rise .6s .35s both}
+.intro .sw{position:relative;width:100%;height:34px;font-size:23px;font-weight:800;color:#fbbf24;animation:rise .6s .55s both}
+.intro .sw span{position:absolute;left:0;right:0;opacity:0;transform:translateY(10px);transition:opacity .4s,transform .4s}.intro .sw span.on{opacity:1;transform:none}
+.intro p{position:relative;margin:10px 0 22px;font-size:15px;opacity:.9;max-width:28ch;animation:rise .6s .75s both}
+.intro .go{position:relative;border:0;border-radius:99px;background:#fbbf24;color:#1c0b22;font-weight:800;font-size:17px;padding:14px 34px;animation:rise .6s .95s both;box-shadow:0 8px 24px rgba(0,0,0,.3)}
+.intro .skip{position:relative;margin-top:14px;background:none;border:0;color:#fff;opacity:.75;font-size:14px;text-decoration:underline;animation:rise .6s 1.1s both}
+@keyframes rise{from{opacity:0;transform:translateY(14px)}}
+@media(prefers-reduced-motion:reduce){.intro *{animation:none!important;transition:none!important}.intro .sw span:first-child{opacity:1;transform:none}}
 </style>
 </head>
 <body>
 <div class="hero"><div class="in"><a href="https://brinvoq.brinvoq.workers.dev/" style="color:#fff;text-decoration:none;font-size:26px;line-height:1;flex:none;padding:6px 4px" aria-label="Back to Brinvoq">‹</a><img src="brin.webp" alt="Brin"><div><h1>Brinvoq Hub</h1><p>Free money tools for students &amp; young hustlers</p></div><div class="xp" id="xp"></div></div></div>
 <main id="app"></main>
+<div class="intro" id="intro" role="dialog" aria-label="Welcome"><i class="orb o1"></i><i class="orb o2"></i><img class="face" src="brin.webp" alt="Brin"><h1>Your campus money toolkit</h1><div class="sw" aria-live="polite"><span>Budget</span><span>Chama</span><span>Gigs</span><span>Notices</span><span>Hustles</span><span>Learn</span></div><p>Track money, run a chama, find gigs. Free.</p><button class="go" onclick="introGo()">Let’s go</button><button class="skip" onclick="introGo(1)">Skip</button></div>
+
 <nav id="nav"></nav>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2/dist/umd/supabase.js" integrity="sha384-A97u3Qnt9GZHURO9YJZRe7VQgGUeFzcv6I1oIGnUTxQrCxnpQMwR0/G8F2zt9abZ" crossorigin="anonymous"></script>
 <script src="brinvoice.js"></script>
@@ -476,7 +494,14 @@ function render() {
 function shareHub() { const u = location.href.split('#')[0], t = 'Free money tools for students: budget, chama tracker, side-hustle ideas and quick lessons.'; if (navigator.share) navigator.share({ title: 'Brinvoq Hub', text: t, url: u }).catch(() => {}); else wa(t + '\n' + u); }
 drawXp(); render();
 </script>
-<script>try{BrinV.once('hub')}catch(e){}</script>
+<script>
+(function(){var el=document.getElementById('intro'),seen=0;try{seen=localStorage.getItem('bh_intro')}catch(e){}
+function close(){el.classList.add('out');setTimeout(function(){el.remove()},600)}
+window.introGo=function(skip){try{localStorage.setItem('bh_intro','1')}catch(e){}if(!skip){try{BrinV.say('hub',{now:true})}catch(e){}}close()};
+if(seen){el.remove();try{BrinV.once('hub')}catch(e){}return}
+var w=el.querySelectorAll('.sw span'),i=0;w[0].classList.add('on');setInterval(function(){w[i].classList.remove('on');i=(i+1)%w.length;w[i].classList.add('on')},1600);})();
+</script>
+
 <script>if('serviceWorker' in navigator)addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));</script>
 </body>
 </html>
