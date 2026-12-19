@@ -392,7 +392,7 @@ let bLoading = false;
 async function loadBoard() {
   if (!sb) { BP = []; return; }
   if (bLoading) return; bLoading = true;
-  const r = await sb.from('hub_posts').select('id,kind,title,details,price,campus,poster_name,status,created_at,owner_id').order('created_at', {ascending: false}).limit(120);
+  const r = await sb.from('hub_posts').select('id,kind,title,details,price,campus,poster_name,status,created_at' + (U ? ',owner_id' : '')).order('created_at', {ascending: false}).limit(120);
   if (r.error) { BP = []; bpErr = /relation|does not exist|schema cache|could not find/i.test(r.error.message) ? 'off' : r.error.message; }
   else { BP = r.data || []; bpErr = ''; }
   bLoading = false; render();
@@ -412,6 +412,7 @@ function boardSign() {
 }
 function boardView() {
   const gigs = hsub === 'gigs';
+  if (U === undefined && sb) return '<div class="card"><p class="mut">Checking your sign-in…</p></div>';
   if (BP === null) { loadBoard(); return '<div class="card"><p class="mut">Loading the board…</p></div>'; }
   if (bpErr === 'off') return '<div class="card"><p class="mut">The campus board is not switched on yet (the hub_v14.sql database file has not been run).</p></div>';
   if (bpErr) return `<div class="card"><p class="bad">${e(bpErr)}</p></div>`;
