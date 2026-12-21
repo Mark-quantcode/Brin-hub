@@ -123,6 +123,7 @@ nav button.on{color:var(--pri);font-weight:700}
 <nav id="nav"></nav>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2/dist/umd/supabase.js" integrity="sha384-A97u3Qnt9GZHURO9YJZRe7VQgGUeFzcv6I1oIGnUTxQrCxnpQMwR0/G8F2zt9abZ" crossorigin="anonymous"></script>
 <script src="brinvoice.js"></script>
+<script src="track.js" data-app="hub" defer></script>
 <script>
 'use strict';
 const $ = id => document.getElementById(id);
@@ -515,7 +516,7 @@ const TABS = [['bud', '💸', 'Budget'], ['chama', '👯', 'Chama'], ['hus', '�
 function go(t) { tab = t; sv('bh_tab', t); cOpen = null; mOpen = null; MD = null; L = null; render(); window.scrollTo(0, 0); }
 function render() {
   const v = { bud: budView, chama: chamaView, hus: campusView, learn: learnView }[tab] || budView;
-  $('app').innerHTML = v() + `<div class="foot">Budget and hustles stay on this phone. Chamas are saved to your Brinvoq account, visible only to its members. <a href="https://brinvoq.brinvoq.workers.dev/">Brinvoq for sellers</a><a href="https://brinvoq.brinvoq.workers.dev/market.html">Marketplace</a><br><a href="#" onclick="shareHub();return false">📣 Share Brinvoq Hub with a friend</a></div>`;
+  $('app').innerHTML = v() + `<div class="foot">Budget and hustles stay on this phone. Chamas are saved to your Brinvoq account, visible only to its members. <a href="privacy.html">Privacy</a> <a href="https://brinvoq.brinvoq.workers.dev/">Brinvoq for sellers</a><a href="https://brinvoq.brinvoq.workers.dev/market.html">Marketplace</a><br><a href="#" onclick="shareHub();return false">📣 Share Brinvoq Hub with a friend</a></div>`;
   $('nav').innerHTML = TABS.map(t => `<button class="${tab === t[0] ? 'on' : ''}" onclick="go('${t[0]}')"><span>${t[1]}</span>${t[2]}</button>`).join('');
 }
 function shareHub() { const u = location.href.split('#')[0], t = 'Free money tools for students: budget, chama tracker, side-hustle ideas and quick lessons.'; if (navigator.share) navigator.share({ title: 'Brinvoq Hub', text: t, url: u }).catch(() => {}); else wa(t + '\n' + u); }
