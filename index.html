@@ -549,7 +549,7 @@ async function aiPick(inp) {
       if (!U) throw new Error('Sign in first to read photos.');
       AI.reading = true; render();
       const img = await shrink(f), r = await sb.functions.invoke('hub-ai', {body: {mode: 'read', image: img, mime: 'image/jpeg'}});
-      if (r.error) { let m = 'Reading photos is not available right now. Try again later.'; try { const j = await r.error.context.json(); if (j && j.error) m = j.error; } catch (x) { /* keep default */ } throw new Error(m); }
+      if (r.error) { let m = 'Reading photos is not available right now. Try again later.'; try { const st = r.error.context.status, j = await r.error.context.json(); m = (j && (j.error || j.message)) || m; if (!(j && j.error)) m += ' (code ' + st + ')'; } catch (x) { m += ' (' + (r.error.name || 'error') + ')'; } throw new Error(m); }
       put((r.data || {}).text);
     } else throw new Error('Use a photo or a .txt file. For Word or PDF files, copy the text and paste it.');
   } catch (x) { AI.err = x.message || 'Something went wrong.'; }
@@ -562,7 +562,7 @@ async function aiRun(mode) {
   AI.busy = true; AI.err = ''; AI.out = null; render();
   try {
     const r = await sb.functions.invoke('hub-ai', {body: {mode, text: t}});
-    if (r.error) { let m = 'The AI tools are not available right now. Try again later.'; try { const j = await r.error.context.json(); if (j && j.error) m = j.error; } catch (x) { /* keep default */ } throw new Error(m); }
+    if (r.error) { let m = 'The AI tools are not available right now. Try again later.'; try { const st = r.error.context.status, j = await r.error.context.json(); m = (j && (j.error || j.message)) || m; if (!(j && j.error)) m += ' (code ' + st + ')'; } catch (x) { m += ' (' + (r.error.name || 'error') + ')'; } throw new Error(m); }
     const d = r.data || {};
     if (!d.text && !d.note) throw new Error('The AI did not return anything. Try again.');
     AI.out = d;
