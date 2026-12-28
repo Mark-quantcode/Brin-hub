@@ -30,6 +30,7 @@ main{max-width:640px;margin:auto;padding:12px}
 .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:12px}
 h2{font-size:18px;margin:4px 0 10px}h3{font-size:16px;margin:0 0 6px}
 textarea{width:100%;padding:12px;font-size:16px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);margin-bottom:10px;font-family:inherit;resize:vertical}
+.rbar{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 6px}.rbar .btn{flex:1;min-width:140px}
 .aiout{white-space:pre-wrap;line-height:1.5;background:var(--wash);border-radius:10px;padding:12px;margin:8px 0;font-size:15px}.aich{margin:4px 0 8px;padding-left:20px}.aich li{margin-bottom:4px}.btn:disabled{opacity:.5}
 input,select{width:100%;padding:12px;font-size:16px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);margin-bottom:10px}
 button{font:inherit;cursor:pointer}
@@ -515,11 +516,45 @@ async function bStatus(id, st) { const r = await sb.rpc('hub_set_status', {p_id:
 async function bDelete(id) { if (!confirm('Delete this post?')) return; const r = await sb.rpc('hub_delete', {p_id: id}); if (r.error) return toast(r.error.message); await loadBoard(); }
 async function bReport(id) { if (!U) return toast('Sign in to report a post.'); if (!confirm('Report this post as misuse?')) return; const r = await sb.rpc('hub_report', {p_id: id}); toast(r.error ? r.error.message : 'Thanks. We will review it.'); }
 // ---------- Study tools: AI helpers that improve and explain the student's OWN work, plus a reference formatter ----------
-let AI = {sub: ld('bh_ai', 'polish'), mode: 'explain', busy: false, out: null, err: '', txt: '', ref: {type: 'web', style: 'apa', a: '', y: '', t: '', s: '', d: '', u: '', acc: ''}};
+let AI = {reading: false, sub: ld('bh_ai', 'polish'), mode: 'explain', busy: false, out: null, err: '', txt: '', ref: {type: 'web', style: 'apa', a: '', y: '', t: '', s: '', d: '', u: '', acc: ''}};
 const AI_MODES = {explain: ['💡', 'Explain a topic', 'Type a topic or a question from class.', 'e.g. What is inflation and why do prices rise?'], summary: ['📝', 'Summarise my notes', 'Paste your notes. You get the key points.', 'Paste your lecture notes here'], quiz: ['❓', 'Practice questions', 'Paste notes or a topic. You get 5 questions with answers.', 'Paste notes or type a topic'], outline: ['🗺️', 'Essay plan', 'Paste your essay question. You get a plan to write from, not the essay.', 'Paste your assignment question']};
 const esc2 = x => String(x == null ? '' : x).replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
 function aiSub(x) { AI.sub = x; AI.out = null; AI.err = ''; sv('bh_ai', x); render(); }
 function aiMode(x) { AI.mode = x; AI.out = null; AI.err = ''; render(); }
+const AI_MAX = () => AI.sub === 'polish' ? 4000 : AI.mode === 'explain' ? 600 : AI.mode === 'outline' ? 800 : 4000;
+function readBar() {
+  return `<div class="rbar"><button class="btn s o" ${AI.reading ? 'disabled' : ''} onclick="$('aicam').click()">📷 Take a photo</button><button class="btn s o" ${AI.reading ? 'disabled' : ''} onclick="$('aifile').click()">📎 Upload photo or .txt</button>
+    <input id="aicam" type="file" accept="image/*" capture="environment" hidden onchange="aiPick(this)"><input id="aifile" type="file" accept="image/*,.txt,text/plain" hidden onchange="aiPick(this)"></div>
+    ${AI.reading ? '<small class="mut">Reading your page… ⏳</small>' : '<small class="mut">Photos of your own notes or draft only. The text is copied into the box so you can fix it first.</small>'}`;
+}
+function shrink(file) {
+  return new Promise((res, rej) => {
+    const fr = new FileReader(); fr.onerror = () => rej(new Error('Could not open that file.'));
+    fr.onload = () => { const im = new Image(); im.onerror = () => rej(new Error('Could not read that image.')); im.onload = () => {
+      const k = Math.min(1, 1600 / Math.max(im.width, im.height)), c = document.createElement('canvas'); c.width = Math.round(im.width * k); c.height = Math.round(im.height * k);
+      c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); res(c.toDataURL('image/jpeg', 0.8).split(',')[1]); }; im.src = fr.result; };
+    fr.readAsDataURL(file);
+  });
+}
+async function aiPick(inp) {
+  const f = (inp.files || [])[0]; inp.value = ''; if (!f) return;
+  const cur = ($('aitxt') || {}).value || ''; AI.txt = cur; AI.err = ''; AI.out = null;
+  const put = t => { t = (t || '').trim(); if (!t) { AI.err = 'I could not find any text. Try again with better light, closer to the page.'; return; } const all = (cur ? cur.trim() + '\n\n' : '') + t; AI.txt = all.slice(0, AI_MAX()); if (all.length > AI_MAX()) toast('Shortened to fit. Paste the rest in a second go.'); else toast('Text added. Check it, then tap the button ✓'); };
+  try {
+    if ((/\.txt$/i.test(f.name) || /^text\//i.test(f.type)) && !/^image\//.test(f.type)) {
+      if (f.size > 200000) throw new Error('That file is too big. Use a photo or paste part of it.');
+      put(await f.text());
+    } else if (/^image\//.test(f.type)) {
+      if (!sb) throw new Error('Not available right now.'); if (!navigator.onLine) throw new Error('You are offline. Reading photos needs internet.');
+      if (!U) throw new Error('Sign in first to read photos.');
+      AI.reading = true; render();
+      const img = await shrink(f), r = await sb.functions.invoke('hub-ai', {body: {mode: 'read', image: img, mime: 'image/jpeg'}});
+      if (r.error) { let m = 'Reading photos is not available right now. Try again later.'; try { const j = await r.error.context.json(); if (j && j.error) m = j.error; } catch (x) { /* keep default */ } throw new Error(m); }
+      put((r.data || {}).text);
+    } else throw new Error('Use a photo or a .txt file. For Word or PDF files, copy the text and paste it.');
+  } catch (x) { AI.err = x.message || 'Something went wrong.'; }
+  AI.reading = false; render();
+}
 async function aiRun(mode) {
   const t = ($('aitxt') || {}).value || ''; AI.txt = t;
   if (!sb) return toast('Not available right now.');
@@ -546,11 +581,11 @@ function refCopy() { const t = refFormat(); if (!t) return toast('Add the author
 function aiView() {
   const subs = [['polish', '✍️ Polish my draft'], ['study', '📚 Study buddy'], ['refs', '🔖 References']];
   let body = '';
-  const needIn = U === undefined ? '<div class="card"><p>Checking your sign-in…</p></div>' : !U ? `<div class="card"><b>Sign in to use this</b><p class="mut">It is free, with 20 tries a day. Use the same account as Brinvoq.</p><button class="btn" onclick="go('chama')">Sign in</button></div>` : '';
+  const needIn = U === undefined ? '<div class="card"><p>Checking your sign-in…</p></div>' : !U ? `<div class="card"><b>Sign in to use this</b><p class="mut">It is free, with 30 tries a day. Use the same account as Brinvoq.</p><button class="btn" onclick="go('chama')">Sign in</button></div>` : '';
   const result = AI.busy ? '<div class="card"><p>Brin is working on it… ⏳</p></div>' : AI.err ? `<div class="card"><p class="bad"><b>${esc2(AI.err)}</b></p></div>` : '';
   if (AI.sub === 'polish') {
     body = needIn || `<div class="card"><b>Polish my draft</b><p class="mut">Paste something <b>you</b> wrote. I fix spelling and grammar and make it clearer, and I tell you what I changed. Your ideas and voice stay yours.</p>
-      <textarea id="aitxt" maxlength="4000" rows="8" placeholder="Paste your own writing here" aria-label="Your draft">${esc2(AI.txt)}</textarea>
+      <textarea id="aitxt" maxlength="4000" rows="8" placeholder="Paste your own writing here" aria-label="Your draft" oninput="AI.txt=this.value">${esc2(AI.txt)}</textarea>${readBar()}
       <button class="btn" ${AI.busy ? 'disabled' : ''} onclick="aiRun('polish')">Polish it</button></div>${result}
       ${AI.out && !AI.busy ? (AI.out.text ? `<div class="card"><b>Polished version</b><div class="aiout">${esc2(AI.out.text)}</div><button class="btn s" onclick="aiCopy()">Copy</button>
         ${AI.out.changes && AI.out.changes.length ? `<p style="margin-top:12px"><b>What I changed</b></p><ul class="aich">${AI.out.changes.map(c => `<li>${esc2(c)}</li>`).join('')}</ul>` : ''}
@@ -559,7 +594,7 @@ function aiView() {
     const m = AI_MODES[AI.mode];
     body = needIn || `<div class="chips">${Object.entries(AI_MODES).map(([k, v]) => `<button class="chip ${AI.mode === k ? 'on' : ''}" onclick="aiMode('${k}')">${v[0]} ${v[1]}</button>`).join('')}</div>
       <div class="card"><b>${m[1]}</b><p class="mut">${m[2]}</p>
-      <textarea id="aitxt" maxlength="${AI.mode === 'explain' ? 600 : AI.mode === 'outline' ? 800 : 4000}" rows="${AI.mode === 'explain' || AI.mode === 'outline' ? 4 : 8}" placeholder="${m[3]}" aria-label="${m[1]}">${esc2(AI.txt)}</textarea>
+      <textarea id="aitxt" maxlength="${AI.mode === 'explain' ? 600 : AI.mode === 'outline' ? 800 : 4000}" rows="${AI.mode === 'explain' || AI.mode === 'outline' ? 4 : 8}" placeholder="${m[3]}" aria-label="${m[1]}" oninput="AI.txt=this.value">${esc2(AI.txt)}</textarea>${readBar()}
       <button class="btn" ${AI.busy ? 'disabled' : ''} onclick="aiRun('${AI.mode}')">Go</button></div>${result}
       ${AI.out && !AI.busy && AI.out.text ? `<div class="card"><div class="aiout">${esc2(AI.out.text)}</div><button class="btn s" onclick="aiCopy()">Copy</button></div>` : ''}`;
   } else {
