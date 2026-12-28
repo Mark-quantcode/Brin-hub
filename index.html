@@ -29,6 +29,8 @@ body{margin:0;font:16px system-ui,sans-serif;background:var(--bg);color:var(--in
 main{max-width:640px;margin:auto;padding:12px}
 .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:12px}
 h2{font-size:18px;margin:4px 0 10px}h3{font-size:16px;margin:0 0 6px}
+textarea{width:100%;padding:12px;font-size:16px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);margin-bottom:10px;font-family:inherit;resize:vertical}
+.aiout{white-space:pre-wrap;line-height:1.5;background:var(--wash);border-radius:10px;padding:12px;margin:8px 0;font-size:15px}.aich{margin:4px 0 8px;padding-left:20px}.aich li{margin-bottom:4px}.btn:disabled{opacity:.5}
 input,select{width:100%;padding:12px;font-size:16px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);margin-bottom:10px}
 button{font:inherit;cursor:pointer}
 .btn{display:block;width:100%;padding:13px;border:0;border-radius:12px;background:var(--pri);color:#fff;font-weight:700;font-size:16px;margin:6px 0}
@@ -512,10 +514,76 @@ async function bContact(id) {
 async function bStatus(id, st) { const r = await sb.rpc('hub_set_status', {p_id: id, p_status: st}); if (r.error) return toast(r.error.message); await loadBoard(); }
 async function bDelete(id) { if (!confirm('Delete this post?')) return; const r = await sb.rpc('hub_delete', {p_id: id}); if (r.error) return toast(r.error.message); await loadBoard(); }
 async function bReport(id) { if (!U) return toast('Sign in to report a post.'); if (!confirm('Report this post as misuse?')) return; const r = await sb.rpc('hub_report', {p_id: id}); toast(r.error ? r.error.message : 'Thanks. We will review it.'); }
-const TABS = [['bud', '💸', 'Budget'], ['chama', '👯', 'Chama'], ['hus', '💼', 'Campus'], ['learn', '🎓', 'Learn']];
+// ---------- Study tools: AI helpers that improve and explain the student's OWN work, plus a reference formatter ----------
+let AI = {sub: ld('bh_ai', 'polish'), mode: 'explain', busy: false, out: null, err: '', txt: '', ref: {type: 'web', style: 'apa', a: '', y: '', t: '', s: '', d: '', u: '', acc: ''}};
+const AI_MODES = {explain: ['💡', 'Explain a topic', 'Type a topic or a question from class.', 'e.g. What is inflation and why do prices rise?'], summary: ['📝', 'Summarise my notes', 'Paste your notes. You get the key points.', 'Paste your lecture notes here'], quiz: ['❓', 'Practice questions', 'Paste notes or a topic. You get 5 questions with answers.', 'Paste notes or type a topic'], outline: ['🗺️', 'Essay plan', 'Paste your essay question. You get a plan to write from, not the essay.', 'Paste your assignment question']};
+const esc2 = x => String(x == null ? '' : x).replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
+function aiSub(x) { AI.sub = x; AI.out = null; AI.err = ''; sv('bh_ai', x); render(); }
+function aiMode(x) { AI.mode = x; AI.out = null; AI.err = ''; render(); }
+async function aiRun(mode) {
+  const t = ($('aitxt') || {}).value || ''; AI.txt = t;
+  if (!sb) return toast('Not available right now.');
+  if (!navigator.onLine) { AI.err = 'You are offline. The AI tools need internet.'; return render(); }
+  AI.busy = true; AI.err = ''; AI.out = null; render();
+  try {
+    const r = await sb.functions.invoke('hub-ai', {body: {mode, text: t}});
+    if (r.error) { let m = 'The AI tools are not available right now. Try again later.'; try { const j = await r.error.context.json(); if (j && j.error) m = j.error; } catch (x) { /* keep default */ } throw new Error(m); }
+    const d = r.data || {};
+    if (!d.text && !d.note) throw new Error('The AI did not return anything. Try again.');
+    AI.out = d;
+  } catch (x) { AI.err = x.message || 'Something went wrong.'; }
+  AI.busy = false; render();
+}
+function aiCopy() { const t = AI.out ? AI.out.text : ''; if (!t) return; try { navigator.clipboard.writeText(t).then(() => toast('Copied ✓')); } catch (x) { toast('Press and hold the text to copy.'); } }
+function refSet(k, v) { AI.ref[k] = v; }
+function refFormat() {
+  const r = AI.ref, end = x => /[.?!]$/.test(x) ? x : x + '.', t = r.t.trim(), a = r.a.trim(), y = r.y.trim() || 'n.d.', src = r.s.trim(), d = r.d.trim(), u = r.u.trim(), acc = r.acc.trim();
+  if (!a || !t) return null;
+  if (r.style === 'apa') return [end(a), '(' + y + ').', end(t), src ? end(src + (r.type === 'journal' && d ? ', ' + d : '')) : '', u].filter(Boolean).join(' ');
+  return [a + ' (' + y + ')', end(t), src ? end(src + (r.type === 'journal' && d ? ', ' + d : '')) : '', u ? 'Available at: ' + u + (acc ? ' (Accessed: ' + acc + ').' : '') : ''].filter(Boolean).join(' ');
+}
+function refCopy() { const t = refFormat(); if (!t) return toast('Add the author and the title first.'); try { navigator.clipboard.writeText(t).then(() => toast('Copied ✓')); } catch (x) { toast('Press and hold the text to copy.'); } }
+function aiView() {
+  const subs = [['polish', '✍️ Polish my draft'], ['study', '📚 Study buddy'], ['refs', '🔖 References']];
+  let body = '';
+  const needIn = U === undefined ? '<div class="card"><p>Checking your sign-in…</p></div>' : !U ? `<div class="card"><b>Sign in to use this</b><p class="mut">It is free, with 20 tries a day. Use the same account as Brinvoq.</p><button class="btn" onclick="go('chama')">Sign in</button></div>` : '';
+  const result = AI.busy ? '<div class="card"><p>Brin is working on it… ⏳</p></div>' : AI.err ? `<div class="card"><p class="bad"><b>${esc2(AI.err)}</b></p></div>` : '';
+  if (AI.sub === 'polish') {
+    body = needIn || `<div class="card"><b>Polish my draft</b><p class="mut">Paste something <b>you</b> wrote. I fix spelling and grammar and make it clearer, and I tell you what I changed. Your ideas and voice stay yours.</p>
+      <textarea id="aitxt" maxlength="4000" rows="8" placeholder="Paste your own writing here" aria-label="Your draft">${esc2(AI.txt)}</textarea>
+      <button class="btn" ${AI.busy ? 'disabled' : ''} onclick="aiRun('polish')">Polish it</button></div>${result}
+      ${AI.out && !AI.busy ? (AI.out.text ? `<div class="card"><b>Polished version</b><div class="aiout">${esc2(AI.out.text)}</div><button class="btn s" onclick="aiCopy()">Copy</button>
+        ${AI.out.changes && AI.out.changes.length ? `<p style="margin-top:12px"><b>What I changed</b></p><ul class="aich">${AI.out.changes.map(c => `<li>${esc2(c)}</li>`).join('')}</ul>` : ''}
+        <small class="mut">Read it through and fix anything that does not sound like you. You are responsible for what you hand in.</small></div>` : `<div class="card"><p>${esc2(AI.out.note || 'Paste your own draft here and I will help you polish it.')}</p></div>`) : ''}`;
+  } else if (AI.sub === 'study') {
+    const m = AI_MODES[AI.mode];
+    body = needIn || `<div class="chips">${Object.entries(AI_MODES).map(([k, v]) => `<button class="chip ${AI.mode === k ? 'on' : ''}" onclick="aiMode('${k}')">${v[0]} ${v[1]}</button>`).join('')}</div>
+      <div class="card"><b>${m[1]}</b><p class="mut">${m[2]}</p>
+      <textarea id="aitxt" maxlength="${AI.mode === 'explain' ? 600 : AI.mode === 'outline' ? 800 : 4000}" rows="${AI.mode === 'explain' || AI.mode === 'outline' ? 4 : 8}" placeholder="${m[3]}" aria-label="${m[1]}">${esc2(AI.txt)}</textarea>
+      <button class="btn" ${AI.busy ? 'disabled' : ''} onclick="aiRun('${AI.mode}')">Go</button></div>${result}
+      ${AI.out && !AI.busy && AI.out.text ? `<div class="card"><div class="aiout">${esc2(AI.out.text)}</div><button class="btn s" onclick="aiCopy()">Copy</button></div>` : ''}`;
+  } else {
+    const r = AI.ref, f = refFormat();
+    body = `<div class="card"><b>Reference helper</b><p class="mut">Fill in what you have. I format it in the style your lecturer asked for. Check the details against the source.</p>
+      <div class="chips">${[['apa', 'APA 7'], ['harvard', 'Harvard']].map(([k, l]) => `<button class="chip ${r.style === k ? 'on' : ''}" onclick="AI.ref.style='${k}';render()">${l}</button>`).join('')}${[['web', 'Website'], ['book', 'Book'], ['journal', 'Journal article']].map(([k, l]) => `<button class="chip ${r.type === k ? 'on' : ''}" onclick="AI.ref.type='${k}';render()">${l}</button>`).join('')}</div>
+      <input placeholder="Author (e.g. Mwangi, J.)" value="${esc2(r.a)}" oninput="refSet('a',this.value);refLive()" aria-label="Author">
+      <input placeholder="Year (e.g. 2024)" value="${esc2(r.y)}" oninput="refSet('y',this.value);refLive()" aria-label="Year" inputmode="numeric">
+      <input placeholder="Title" value="${esc2(r.t)}" oninput="refSet('t',this.value);refLive()" aria-label="Title">
+      <input placeholder="${r.type === 'web' ? 'Website name' : r.type === 'book' ? 'Publisher' : 'Journal name'}" value="${esc2(r.s)}" oninput="refSet('s',this.value);refLive()" aria-label="Source">
+      ${r.type === 'journal' ? `<input placeholder="Volume(issue), pages e.g. 12(3), 45-60" value="${esc2(r.d)}" oninput="refSet('d',this.value);refLive()" aria-label="Details">` : ''}
+      <input placeholder="Link (if online)" value="${esc2(r.u)}" oninput="refSet('u',this.value);refLive()" aria-label="Link" inputmode="url">
+      ${r.style === 'harvard' && r.u ? `<input placeholder="Date you read it (e.g. 5 March 2026)" value="${esc2(r.acc)}" oninput="refSet('acc',this.value);refLive()" aria-label="Accessed date">` : ''}
+      <b>Your reference</b><div class="aiout" id="refout">${f ? esc2(f) : '<span class="mut">Add the author and the title to see it.</span>'}</div>
+      <button class="btn s" onclick="refCopy()">Copy</button></div>`;
+  }
+  return `<div class="card" style="background:var(--wash)"><b>✍️ Study tools</b><p class="mut" style="margin:4px 0 0">These help you learn and improve <b>your own</b> work. They do not write assignments for you, and your school may have rules on AI, so check them.</p></div>
+    <div class="chips">${subs.map(([k, l]) => `<button class="chip ${AI.sub === k ? 'on' : ''}" onclick="aiSub('${k}')">${l}</button>`).join('')}</div>${body}`;
+}
+function refLive() { const o = $('refout'), f = refFormat(); if (o) o.innerHTML = f ? esc2(f) : '<span class="mut">Add the author and the title to see it.</span>'; }
+const TABS = [['bud', '💸', 'Budget'], ['chama', '👯', 'Chama'], ['hus', '💼', 'Campus'], ['ai', '✍️', 'Study'], ['learn', '🎓', 'Learn']];
 function go(t) { tab = t; sv('bh_tab', t); cOpen = null; mOpen = null; MD = null; L = null; render(); window.scrollTo(0, 0); }
 function render() {
-  const v = { bud: budView, chama: chamaView, hus: campusView, learn: learnView }[tab] || budView;
+  const v = { bud: budView, chama: chamaView, hus: campusView, ai: aiView, learn: learnView }[tab] || budView;
   $('app').innerHTML = v() + `<div class="foot">Budget and hustles stay on this phone. Chamas are saved to your Brinvoq account, visible only to its members. <a href="privacy.html">Privacy</a> <a href="https://brinvoq.brinvoq.workers.dev/">Brinvoq for sellers</a><a href="https://brinvoq.brinvoq.workers.dev/market.html">Marketplace</a><br><a href="#" onclick="shareHub();return false">📣 Share Brinvoq Hub with a friend</a></div>`;
   $('nav').innerHTML = TABS.map(t => `<button class="${tab === t[0] ? 'on' : ''}" onclick="go('${t[0]}')"><span>${t[1]}</span>${t[2]}</button>`).join('');
 }
