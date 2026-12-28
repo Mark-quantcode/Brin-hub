@@ -207,8 +207,8 @@ const SB_URL = 'https://inugsmnlodvfsbkpxuyb.supabase.co', SB_KEY = 'sb_publisha
 let sb = null; try { sb = supabase.createClient(SB_URL, SB_KEY); } catch (x) { sb = null; }
 let U; let MC = null, MD = null, mOpen = null, mManage = false, mMsg = '', busy = false;
 if (sb) {
-  sb.auth.getSession().then(r => { U = (r.data.session && r.data.session.user) || null; if (tab === 'chama' || tab === 'hus') render(); }).catch(() => { U = null; if (tab === 'chama' || tab === 'hus') render(); });
-  sb.auth.onAuthStateChange((ev, s) => { const u = (s && s.user) || null; if ((u && u.id) !== (U && U.id)) { U = u; MC = null; MD = null; mOpen = null; BP = null; if (tab === 'chama' || tab === 'hus') render(); } });
+  sb.auth.getSession().then(r => { U = (r.data.session && r.data.session.user) || null; if (tab === 'chama' || tab === 'hus' || tab === 'ai') render(); }).catch(() => { U = null; if (tab === 'chama' || tab === 'hus' || tab === 'ai') render(); });
+  sb.auth.onAuthStateChange((ev, s) => { const u = (s && s.user) || null; if ((u && u.id) !== (U && U.id)) { U = u; MC = null; MD = null; mOpen = null; BP = null; if (tab === 'chama' || tab === 'hus' || tab === 'ai') render(); } });
 } else U = null;
 const myName = () => { try { return localStorage.getItem('bh_myname') || ''; } catch (x) { return ''; } };
 const saveName = n => { try { localStorage.setItem('bh_myname', n); } catch (x) { /* storage blocked */ } };
