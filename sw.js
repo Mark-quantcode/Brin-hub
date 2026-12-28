@@ -1,4 +1,4 @@
-const CACHE = "hub-v8";
+const CACHE = "hub-v10";
 const FILES = ["./privacy.html", "./", "./index.html", "./manifest.json", "./icon-192.png", "./icon-512.png"];
 self.addEventListener("install", e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES))); });
 self.addEventListener("message", e => { if (e.data === "skip") self.skipWaiting(); });
